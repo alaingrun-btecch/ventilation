@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Exam Quiz</title>
+<style>
+body { font-family: Arial, sans-serif; background:#f6f7fb; margin:0; }
+.container { max-width: 900px; margin: 40px auto; background:#fff; padding: 24px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+h1, h2 { margin-top:0; }
+.hidden { display:none; }
+.btn { padding:12px 18px; border:none; border-radius:6px; cursor:pointer; background:#4f46e5; color:#fff; font-size:16px; }
+.btn:disabled { opacity:.6; cursor:not-allowed; }
+.question { margin-bottom:20px; padding:16px; border:1px solid #e5e7eb; border-radius:8px; }
+.question h3 { margin:0 0 10px; }
+.options label { display:block; padding:8px; margin-bottom:6px; border:1px solid #e5e7eb; border-radius:6px; cursor:pointer; }
+.review.correct { background:#dcfce7; padding:10px; margin-bottom:10px; border-radius:6px; }
+.review.incorrect { background:#fee2e2; padding:10px; margin-bottom:10px; border-radius:6px; }
+.alert { padding:12px; background:#fee2e2; border:1px solid #fecaca; border-radius:6px; margin-bottom:16px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<!-- WELCOME PAGE -->
+<section id="welcome">
+<h1>Instruction examen</h1>
+<ul>
+<li><strong>+2 points</strong> Bonne réponse</li>
+<li><strong>-1 point</strong> Mauvaise réponse</li>
+<li><strong>0 point</strong> Pas de réponse</li>
+<li>Minimum <strong>80%</strong> de l'examen doit être rempli pour terminer</li>
+<li>!!! QUITTER LA TAB TERMINERA L'EXAMEN !!!</li>
+</ul>
+<button id="startBtn" class="btn">Commencer</button>
+<div id="alreadyTaken" class="alert hidden">Vous avez déjà fait cette examen</div>
+</section>
+
+<!-- QUIZ PAGE -->
+<section id="quiz" class="hidden">
+<h2>Réponds aux questions</h2>
+<form id="quizForm"></form>
+<button id="submitBtn" class="btn">Soumettre l'examen</button>
+<p id="failMsg" class="hidden" style="color:#dc2626; margin-top:12px; font-weight:bold;"></p>
+<p id="progressMsg" style="margin-top:6px; color:#374151;"></p>
+</section>
+
+<!-- RESULTS PAGE -->
+<section id="results" class="hidden">
+<h2>Résultat</h2>
+<p id="scoreText"></p>
+<h3>Revue des réponses</h3>
+<div id="review"></div>
+</section>
+
+</div>
+
+<script>
+// ---------------- CONFIG ----------------
+const STORAGE_KEY = "exam_attempted";
+const TAB_KEY = "tab_violation";
+const TIME_LIMIT_ATTEMPT = 1000 * 30; // 30 seconds for testing
+const TIME_LIMIT_TAB = 1000 * 30;
+const POINTS_CORRECT = 2;
+const POINTS_WRONG = -1;
+const MIN_COMPLETION = 0.8;
+
+// ---------------- QUESTIONS (10 empty questions) ----------------
+const questions = [
+  { text: "Une chaudière dont le circuit de combustion n'est pas étanche, Pn : 25kW, un local de chauffe construit après 01/2019. La section nette de l'évacuation d'air peut-elle être égale à la section nette de l'amenée d'air ?",
+   choices: ["Non, jamais", "Cela dépend comment l'évacuation est réalisée", "Oui"], 
+   correct: 2 },
+ 
+  { text: "Une chaudière alimentée en CG (raccordée en type C13) de 45 kW a été déplacée vers un local(15 m³) construit en mars 2019. Quelle est la section nette min. de l'évacuation d'air à réaliser ?", 
+  choices: ["Aucune section d'évacuation d'air n'est nécessaire", "45 cm²", "50 cm²"], 
+  correct: 0 },
+ 
+  { text: "Une chaudière alimentée en CG(raccordée en type B11) de 40kW de 1986 a été déplacée d'une cave vers le garage, construit en juin 2019. Le meilleur réglage du bruleur lui fait développer 35 KW. Quelle est la section nette min. de l'amenée d'air, si celle-ci s'effectue par une grille dans le portail de garage ?",
+   choices: ["50 cm²", "210 cm²", "240 cm²"], 
+   correct: 2 },
+ 
+  { text: "Une chaudière alimentée en CL (raccordée en type B23), Pn : 44kW, est installée dans un local de chauffe construit après le 31/12/2018. Les orifices de ventilation sont conformes selon les sections nettes à installer, mais elles peuvent être obturées par des clapets automatiques. Les clapets sont réglés par le brûleur. Est-ce cette configuration est autorisée ?",
+   choices: ["Non, la ventilation doit toujours être réalisée par une ouverture non obturable", "oui, sans problèmes, puisque le brûleur règle les clapets", "Non, uniquement l'évacuation d'air peut être réalisée avec un clapet"], 
+   correct: 0 },
+ 
+  { text: "Une chaudière alimentée en CL (raccordée en type B23) de 33 kW de 199 a été déplacée d'une cave vers le garage, construit en mars 2019. Le meilleur réglage du bruleur lui fait développer 27 kW. Quelle est la section nette min. de l'evacuation d'air ?",
+   choices: ["50 cm²", "27 cm²", "33 cm²"], 
+   correct: 0 },
+ 
+  { text: "Nous réalisons un nouveau local de chauffe d'un volume de 300 m³ dans un immeuble d'appartements. La chaudière, Pn : 805 kW, est raccordée en B23. La cheminée a une hauteur totale de 5 m. Quelle est la section nette min. de l'amenée d'air de ce local de chauffe ?",
+   choices: ["6.900 cm²", "il est impossible de calculer la section nette min. sur base des données disponible", "4.600 cm²"], 
+   correct: 0 },
+ 
+  { text: "Une chaudière étanche, Pn : 40 kW, alimentée en CL, est raccordée correctement sur une évacuation des gaz de fumée. L'air comburant est extrait dans le local de chauffe. Il s'agit d'un nouveau local. Devons-nous prévoir une ventilation pour le local de chauffe ?",
+   choices: ["Non, il n'en faut aucune, car il s'agit d'une chaudière dont le circuit de combustion est étanche", "Oui, une évacuation d'air de min. = 50 cm² et une amenée d'air de min = 120 cm²", "oui, car il s'agit d'un raccordement en type C : Une évacuation d'air min. = 50cm² et une amenée d'air min. = 50 cm²"], 
+   correct: 1 },
+ 
+  { text: "il y a 6 chaudières non étanches, dans le local de chauffe d'un immeuble d'appartements. Le permis d'urbanisme est de 2019. il y a une chaudière par appartement. Vous faites le contôle périodique d'une seule chaudière. Comment allez-vous déterminer/contrôler les sections nettes min. des orifices de ventilation ?",
+   choices: ["Je calcule la somme des puissance nominales de toutes les chaudières présentes dans le local de chauffe pour déterminer/contrôler la section nette nécessaire pour la ventilation", "Comme je fais un contrôle périodique sur une seule des chaudières, je détermine la section nette pour la ventilation sur base de la puissance de celle-ci", "il s'agit d'un local de chauffe d'un immeuble d'appartements et je dois donc faire contrôler la ventilation par un expert environnemental de la Région"], 
+   correct: 0 },
+ 
+  { text: "Quels orifices de ventilation ont la plus grande influence sur la qualité de la combustion d'une chaudière dont le circuit de combustion n'est pas étanche ?",
+   choices: ["Les orifices d'évacuations d'air", "Cela dépend du type de chaudière", "Les orificies de prise d'air"], 
+   correct: 2 },
+ 
+  { text: "Lors de la rénovation d'une école début 2019, un nouveau local de chauffe a été réalisé sous la toiture comportant une chaudière non étanche de 350 kW équipée d'un bruleur à air pulsé. La hauteur totale de la cheminée est 9m. Quelle est la section nette min. de l'amenée d'air à prévoir ?",
+   choices: ["3.000 cm²", "2.000 cm²", "il est impossible de calculer la section nette min. sur base des données disponible"], 
+   correct: 1 },
+];
+
+// ---------------- STATE ----------------
+let terminated = false;
+
+// ---------------- ELEMENTS ----------------
+const welcome = document.getElementById('welcome');
+const quiz = document.getElementById('quiz');
+const results = document.getElementById('results');
+const startBtn = document.getElementById('startBtn');
+const quizForm = document.getElementById('quizForm');
+const submitBtn = document.getElementById('submitBtn');
+const scoreText = document.getElementById('scoreText');
+const reviewEl = document.getElementById('review');
+
+// ---------------- ONE ATTEMPT ONLY ----------------
+const attemptStored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+if (attemptStored) {
+  const timePassed = Date.now() - attemptStored.time;
+  if (timePassed < TIME_LIMIT_ATTEMPT) {
+    startBtn.disabled = true;
+    const failMsg = document.getElementById("failMsg");
+    failMsg.textContent = "Vous avez déjà complété l'examen";
+    failMsg.classList.remove("hidden");
+  } else {
+    localStorage.removeItem(STORAGE_KEY);
+    startBtn.disabled = false;
+  }
+}
+
+// ---------------- TAB SWITCH DETECTION ----------------
+document.addEventListener("visibilitychange", () => {
+  if (!quiz.classList.contains("hidden") && document.hidden) terminateExam();
+});
+window.addEventListener("blur", () => {
+  if (!quiz.classList.contains("hidden")) terminateExam();
+});
+
+function terminateExam() {
+  if (terminated) return;
+  terminated = true;
+  document.querySelectorAll("input").forEach(input => input.disabled = true);
+  submitBtn.disabled = true;
+  const failMsg = document.getElementById("failMsg");
+  failMsg.textContent = "Examen terminé pour avoir changé de tab";
+  failMsg.classList.remove("hidden");
+  localStorage.setItem(TAB_KEY, JSON.stringify({ time: Date.now() }));
+}
+
+// ---------------- START EXAM ----------------
+function markAttempt() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ time: Date.now() }));
+}
+
+startBtn.onclick = () => {
+  markAttempt();
+  welcome.classList.add('hidden');
+  quiz.classList.remove('hidden');
+  renderQuestions();
+};
+
+// ---------------- RENDER ALL QUESTIONS ----------------
+function renderQuestions() {
+  quizForm.innerHTML = '';
+  questions.forEach((q, i) => {
+    const div = document.createElement('div');
+    div.className = 'question';
+    div.innerHTML = `<h3>Q${i + 1}. ${q.text}</h3>`;
+    q.choices.forEach((choice, idx) => {
+      const label = document.createElement('label');
+      label.innerHTML = `<input type="radio" name="q${i}" value="${idx}"> ${choice}`;
+      div.appendChild(label);
+    });
+    quizForm.appendChild(div);
+  });
+}
+
+// ---------------- SUBMIT EXAM ----------------
+submitBtn.onclick = () => {
+  let score = 0;
+  let answered = 0;
+  questions.forEach((q, i) => {
+    const selected = document.querySelector(`input[name="q${i}"]:checked`);
+    if (selected) {
+      answered++;
+      const value = parseInt(selected.value);
+      if (value === q.correct) score += POINTS_CORRECT;
+      else score += POINTS_WRONG;
+    }
+  });
+
+  const minAnswered = Math.ceil(questions.length * MIN_COMPLETION);
+  const failMsg = document.getElementById('failMsg');
+  if (answered < minAnswered) {
+    failMsg.textContent = `Vous devez répondre à au moins ${minAnswered} questions avant de soumettre.`;
+    failMsg.classList.remove('hidden');
+    return;
+  }
+
+  failMsg.classList.add('hidden');
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ time: Date.now() }));
+  quiz.classList.add('hidden');
+  results.classList.remove('hidden');
+
+  const maxScore = questions.length * POINTS_CORRECT;
+  const percent = Math.round((score / maxScore) * 100);
+  scoreText.textContent = `Score: ${score} / ${maxScore} (${percent}%)`;
+
+  reviewEl.innerHTML = '';
+  questions.forEach((q, i) => {
+    const selected = document.querySelector(`input[name="q${i}"]:checked`);
+    const userAnswer = selected ? parseInt(selected.value) : null;
+    const correct = userAnswer === q.correct;
+    const div = document.createElement('div');
+    div.className = 'review ' + (correct ? 'correct' : 'incorrect');
+    div.innerHTML = `<strong>Q${i + 1}:</strong> ${q.text}<br>
+    Your answer: ${userAnswer !== null ? q.choices[userAnswer] : 'Not answered'}<br>
+    Correct answer: ${q.choices[q.correct]}`;
+    reviewEl.appendChild(div);
+  });
+};
+</script>
+</body>
+</html>
